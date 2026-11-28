@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -11,10 +12,29 @@ type NavLinkProps = {
   hasIndicator?: boolean;
 };
 
-export function NavLink({ href, children, hasIndicator = false }: NavLinkProps) {
-  const pathname = usePathname();
-  const isActive = pathname === href;
+/**
+ * The pathname is runtime data on dynamic routes (e.g. `/sign-in/[[...sign-in]]`),
+ * so the active state streams in behind Suspense; the fallback is the same link, inactive.
+ */
+export function NavLink(props: NavLinkProps) {
+  return (
+    <Suspense fallback={<NavLinkView {...props} isActive={false} />}>
+      <ActiveNavLink {...props} />
+    </Suspense>
+  );
+}
 
+function ActiveNavLink(props: NavLinkProps) {
+  const pathname = usePathname();
+  return <NavLinkView {...props} isActive={pathname === props.href} />;
+}
+
+function NavLinkView({
+  href,
+  children,
+  hasIndicator = false,
+  isActive,
+}: NavLinkProps & { isActive: boolean }) {
   return (
     <Link
       href={href}

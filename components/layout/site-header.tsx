@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { Logo } from "@/components/brand/logo";
+import { HeaderAuth } from "@/components/layout/header-auth";
 import { MainMenu } from "@/components/layout/main-menu";
 import { NavLink } from "@/components/layout/nav-link";
 import { TopicBar } from "@/components/layout/topic-bar";
@@ -39,13 +40,7 @@ export function SiteHeader() {
             >
               Subscribe
             </Link>
-            {/* Placeholder until Clerk authentication is added. */}
-            <Link
-              href="/sign-in"
-              className={cn(buttonVariants({ variant: "outline" }), "px-6 md:px-8")}
-            >
-              Login
-            </Link>
+            <HeaderAuth />
           </div>
         </Container>
       </div>

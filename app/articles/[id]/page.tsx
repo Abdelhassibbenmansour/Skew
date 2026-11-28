@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { auth } from "@clerk/nextjs/server";
 
 import { AiSummaryCard } from "@/components/article-detail/ai-summary-card";
 import { ArticleBody } from "@/components/article-detail/article-body";
@@ -33,6 +34,8 @@ export async function generateMetadata({
 }
 
 export default async function ArticlePage({ params }: PageProps<"/articles/[id]">) {
+  await auth.protect();
+
   const { id } = await params;
   const article = await getArticleDetail(id);
   if (!article) notFound();
