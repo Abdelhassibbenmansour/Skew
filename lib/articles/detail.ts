@@ -1,88 +1,67 @@
-import { mockArticleDetails, MOCK_DISCLAIMER, MOCK_MODEL } from "@/lib/articles/mock-article-details";
-import { mockHomeArticles } from "@/lib/articles/mock-home-articles";
-import type { ArticleDetail, HomeArticle, RelatedArticle } from "@/lib/articles/types";
-import { estimateReadMinutes } from "@/lib/format";
+import { cacheLife, cacheTag } from "next/cache";
+
+import { ARTICLES_CACHE_TAG } from "@/lib/articles/home";
+import type { ArticleDetail, RelatedArticle } from "@/lib/articles/types";
+import { STATIC_ARTICLE_IDS_LIMIT } from "@/lib/limits";
+import { toArticleDetail } from "@/lib/supabase/mappers";
+import { getAnalyzedArticleById, listAnalyzedArticleIds } from "@/lib/supabase/queries/articles";
 
 /** AGENTS.md §20: related articles are capped at 5. */
 export const RELATED_ARTICLES_LIMIT = 5;
 
-function toArticleDetail(article: HomeArticle): ArticleDetail | null {
-  const content = mockArticleDetails[article.id];
-  if (!content) return null;
+/**
+ * Placeholder param returned when no analyzed articles exist: Cache Components
+ * requires `generateStaticParams` to return at least one param. `0` is never a
+ * valid id, so it resolves to `notFound()`.
+ */
+const PLACEHOLDER_ARTICLE_ID = "0";
 
-  const { analysis } = article;
+const ARTICLE_ID_PATTERN = /^[1-9]\d*$/;
 
-  return {
-    ...article,
-    originalUrl: `https://example.com/articles/${article.id}`,
-    rawText: content.rawText,
-    analyzedAt: content.analyzedAt,
-    hasEmbedding: content.hasEmbedding,
-    analysis: {
-      ...analysis,
-      summary: content.summary,
-      sentimentScore: content.sentimentScore,
-      biasScore: (analysis.rightPercentage - analysis.leftPercentage) / 100,
-      framingNotes: content.framingNotes,
-      loadedTerms: content.loadedTerms,
-      disclaimer: MOCK_DISCLAIMER,
-      model: MOCK_MODEL,
-    },
-  };
+async function getCachedArticleDetail(id: number): Promise<ArticleDetail | null> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(ARTICLES_CACHE_TAG);
+
+  const row = await getAnalyzedArticleById(id);
+  return row ? toArticleDetail(row) : null;
 }
 
 /**
- * A single analyzed article with its full analysis.
- *
- * Supabase contract: `articles` joined with `sources` and `article_analyses`
- * by id; return null when the article or its analysis row is missing.
- * Currently backed by fictional mock data.
+ * A single analyzed article with its full analysis: `articles` joined with
+ * `sources` and `article_analyses`. Null when the id is invalid or the article
+ * or its analysis row is missing.
  */
 export async function getArticleDetail(id: string): Promise<ArticleDetail | null> {
-  const article = mockHomeArticles.find((item) => item.id === id);
-  return article ? toArticleDetail(article) : null;
+  if (!ARTICLE_ID_PATTERN.test(id)) return null;
+  const numericId = Number(id);
+  if (!Number.isSafeInteger(numericId)) return null;
+  return getCachedArticleDetail(numericId);
 }
 
-/**
- * IDs to prerender with `generateStaticParams`.
- * Supabase contract: most recent analyzed article ids (must be non-empty under
- * Cache Components).
- */
+/** IDs to prerender with `generateStaticParams` (always non-empty). */
 export async function getArticleIds(): Promise<string[]> {
-  return mockHomeArticles.map((article) => article.id);
-}
-
-function framingDistance(a: HomeArticle["analysis"], b: HomeArticle["analysis"]): number {
-  return (
-    Math.abs(a.leftPercentage - b.leftPercentage) +
-    Math.abs(a.centerPercentage - b.centerPercentage) +
-    Math.abs(a.rightPercentage - b.rightPercentage)
-  );
+  try {
+    const ids = await listAnalyzedArticleIds(STATIC_ARTICLE_IDS_LIMIT);
+    if (ids.length > 0) return ids.map(String);
+  } catch (err) {
+    console.warn(
+      "[supabase] getArticleIds failed; using placeholder param.",
+      err instanceof Error ? err.message : err,
+    );
+  }
+  return [PLACEHOLDER_ARTICLE_ID];
 }
 
 /**
- * Up to 5 related articles.
+ * Up to 5 related articles by embedding similarity.
  *
- * Supabase/pgvector contract (AGENTS.md §20): order `article_analyses` by
- * `embedding <=> current embedding`, only rows with a non-null embedding and an
- * analyzed article, excluding the current id, limit 5. Returns [] when the
- * current article has no embedding. Mock: nearest framing percentages.
+ * Not available until pgvector and the `embedding` column are added
+ * (AGENTS.md §20); until then every article has `hasEmbedding: false` and this
+ * returns []. §20 adds `getRelatedArticles(articleId, embedding)` to
+ * `lib/supabase/queries/articles.ts`.
  */
 export async function getRelatedArticles(articleId: string): Promise<RelatedArticle[]> {
-  const current = await getArticleDetail(articleId);
-  if (!current?.hasEmbedding) return [];
-
-  return mockHomeArticles
-    .filter((article) => article.id !== articleId && mockArticleDetails[article.id]?.hasEmbedding)
-    .map((article) => ({ article, distance: framingDistance(current.analysis, article.analysis) }))
-    .sort((a, b) => a.distance - b.distance || a.article.id.localeCompare(b.article.id))
-    .slice(0, RELATED_ARTICLES_LIMIT)
-    .map(({ article }) => ({
-      id: article.id,
-      title: article.title,
-      imageUrl: article.imageUrl,
-      publishedAt: article.publishedAt,
-      source: article.source,
-      readMinutes: estimateReadMinutes(mockArticleDetails[article.id]?.rawText ?? ""),
-    }));
+  void articleId;
+  return [];
 }
