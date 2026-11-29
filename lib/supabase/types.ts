@@ -212,6 +212,7 @@ export type Database = {
 
 export type SourceRow = SourcesRow;
 export type ArticleRow = ArticlesRow;
+export type ArticleInsert = ArticlesInsert;
 export type ArticleAnalysisRow = ArticleAnalysesRow;
 export type LogRow = LogsRow;
 export type OxylabsScheduleRow = OxylabsSchedulesRow;
