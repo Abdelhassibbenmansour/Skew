@@ -23,7 +23,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${poppins.variable} h-full`}>
-      <body className="min-h-full flex flex-col">
+      {/* Browser extensions (e.g. ColorZilla's cz-shortcut-listen) inject body
+          attributes before hydration; this ignores attribute diffs on <body> only. */}
+      <body className="min-h-full flex flex-col" suppressHydrationWarning>
         <ClerkProvider appearance={clerkAppearance}>
           <SiteHeader />
           {children}
